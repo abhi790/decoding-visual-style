@@ -14,6 +14,20 @@
 
 ![Web app](docs/images/app.png)
 
+## How it works
+
+**Video → frames → storyboard pages → your AI → style breakdown**
+
+## Web app or extension?
+
+| | Web app | Extension |
+|---|---|---|
+| Needs | Python, FFmpeg, Deno | Only Chrome or Firefox |
+| Input | Paste a link | The video playing in your tab |
+| Scene-change mode | Yes | No |
+| Preview of pages | Yes | No |
+| Videos that need sign-in | May fail | Usually works |
+
 ## Features
 
 - Timestamped storyboard pages from YouTube, Shorts and Instagram Reels
@@ -87,6 +101,10 @@ Settings, the last storyboard and a frame cache (7 days, last 10 links) are stor
 | Instagram says login or "empty media response" | Use the extension |
 | "Use Chrome cookies" fails | Close Chrome fully. Windows encryption may still block it, so use the extension |
 | Page does not open | Check that nothing else is using port 8000 |
+
+## Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/abhi790/decoding-visual-style/issues).
 
 ## Development
 
