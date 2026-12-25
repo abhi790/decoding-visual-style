@@ -1,74 +1,89 @@
+<div align="center">
+
 # Decoding Visual Style
 
-[Latest release](https://github.com/abhi790/decoding-visual-style/releases/latest) · [Changelog](CHANGELOG.md)
+**Turn any video into a timestamped storyboard, then let AI break down its style.**
 
-Understand the visual style of a video. Paste a YouTube video, Short or Instagram Reel link and get a detailed, timestamped visual storyboard, made with FFmpeg and yt-dlp.
+[![Release](https://img.shields.io/github/v/release/abhi790/decoding-visual-style)](https://github.com/abhi790/decoding-visual-style/releases/latest)
+[![License](https://img.shields.io/github/license/abhi790/decoding-visual-style)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows-blue)
 
-Give the storyboard pages and the built-in AI prompt to Claude, ChatGPT or Gemini. The AI looks at the frames and predicts the software, tools and techniques that may have been used.
+[Download](https://github.com/abhi790/decoding-visual-style/releases/latest) · [Quick start](#quick-start) · [Extension](#browser-extension) · [Troubleshooting](#troubleshooting) · [Changelog](CHANGELOG.md)
 
-**These are predictions, not facts.** Creators usually don't disclose their tools, and still frames can't show sound or full motion.
+</div>
 
-Currently supported: **Windows, with Google Chrome**. The extension also works in Firefox 128 or newer.
+<!-- Add the screenshot, then remove these comment marks:
+![Web app](docs/images/app.png)
+-->
 
-## Two ways to use it
+## Features
 
-| | Web app | Chrome extension |
-|---|---|---|
-| Input | A video link | The video playing in your current tab |
-| Needs | Python, FFmpeg, Deno | Only Chrome |
-| Scene change mode | Yes | No |
-| Videos that need sign-in | May fail | Use this |
+- Timestamped storyboard pages from YouTube, Shorts and Instagram Reels
+- Fixed interval or scene-change capture, with start and end sliders
+- Built-in AI prompt for Claude, ChatGPT or Gemini
+- Browser extension with resume, cancel and recent folders
 
-## Web app setup
+> [!NOTE]
+> The AI's guesses about software and techniques are **predictions, not facts**. Still frames can't show sound or full motion.
 
-The app uses these:
+## Quick start
 
-1. [Python](https://www.python.org/downloads/) 3.10 or newer
-2. [FFmpeg](https://ffmpeg.org/download.html) 5.1 or newer, available on `PATH`
-3. [Deno](https://deno.com/) (yt-dlp needs it for YouTube)
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer.
+2. Download the ZIP from the [latest release](https://github.com/abhi790/decoding-visual-style/releases/latest) and extract it.
+3. Double-click `start.bat`. It asks before installing Python libraries, [FFmpeg](https://ffmpeg.org/download.html) (5.1 or newer) or [Deno](https://deno.com/).
+4. Your browser opens `http://127.0.0.1:8000`. If it asks you to run it again, close the window and do so.
 
-Only Python is required beforehand. Then double-click `start.bat`. It asks before installing missing Python libraries, FFmpeg or Deno (the last two with `winget`), and checks for a yt-dlp update once a day. If it asks you to, close the window and run it again.
+## How to use
 
-Your browser opens `http://127.0.0.1:8000`.
-
-To run the automated tests (FFmpeg needed for the frame test): `tests\run_tests.bat`
-
-## How to use the web app
-
-1. Paste a link.
-2. Choose **Fixed interval** or **Scene changes**. Presets: Overview (2s), Normal (1s), VFX detail (0.2s).
-3. Optionally limit the video with the **Start** and **End** sliders.
-4. Click **Make storyboard**.
-5. Click **Copy AI prompt**, then give the prompt and all pages to your AI.
+1. Paste a video link.
+2. Pick **Fixed interval** or **Scene changes**. Presets: Overview (2s), Normal (1s), VFX detail (0.2s).
+3. Click **Make storyboard**.
+4. Click **Copy AI prompt**, then give the prompt and all pages to your AI.
 
 Pages are saved as `photo01of03.jpg`, ... in `Downloads\Storyboards\<site>\<video id>`, or in a folder you choose.
 
-## Chrome extension setup
+<!-- Add the image, then remove these comment marks:
+![Sample storyboard page](docs/images/storyboard.jpg)
+-->
 
-1. Open `chrome://extensions`
-2. Turn on **Developer mode**
-3. Click **Load unpacked** and select the `extension` folder
-4. Play a video, click the extension icon, then **Make storyboard**
+## Browser extension
 
-Keep the tab open while it captures, and don't scroll to another video. Pages are saved in `Downloads/Storyboards`, or another folder inside Downloads. An unfinished run can be resumed with the same settings.
+No Python needed. It captures the video playing in your current tab, so it also works for videos that need sign-in.
 
-**Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `extension/manifest.json`. It is removed when Firefox closes.
+<!-- Add the screenshot, then remove these comment marks:
+<img src="docs/images/extension.png" alt="Extension popup" width="300">
+-->
 
-## Instagram videos that need sign-in
+<details>
+<summary><b>Chrome setup</b></summary>
 
-Some Instagram videos require sign-in. For these, log in to Instagram in Chrome, play the video, and use the extension.
+1. Open `chrome://extensions` and turn on **Developer mode**.
+2. Click **Load unpacked** and select the `extension` folder.
+
+</details>
+
+<details>
+<summary><b>Firefox setup (128 or newer)</b></summary>
+
+1. Open `about:debugging#/runtime/this-firefox`.
+2. Click **Load Temporary Add-on** and select `extension/manifest.json`. It is removed when Firefox closes.
+
+</details>
+
+Play a video, click the extension icon, then **Make storyboard**. Keep the tab open and don't scroll to another video. Pages are saved inside `Downloads`. An unfinished run can be resumed with the same settings.
 
 ## Limits
 
-- Up to 200 frames per run. Longer ranges get a wider gap between frames.
-- Live streams are not supported.
-- The video file is not saved. Frame images are cached for 7 days (last 10 links).
+- Windows only
+- Up to 200 frames per run; longer ranges get a wider gap between frames
+- No live streams
+- Some Instagram Reels fail in the web app; try the extension
 
 ## Your data
 
-The web app runs on your PC and only accepts requests from its own page. It connects to YouTube or Instagram to read the video.
+The web app runs on your PC and only accepts requests from its own page. It connects to YouTube or Instagram to read the video, and does not keep the video file.
 
-It stores `config.json` (your save folders), `last.json` (last storyboard) and `cache/` in the `data` folder. **Clear cache** removes `last.json` and `cache/`.
+Settings, the last storyboard and a frame cache (7 days, last 10 links) are stored in the `data` folder. **Clear cache** removes the last storyboard and the cache.
 
 ## Troubleshooting
 
@@ -79,9 +94,13 @@ It stores `config.json` (your save folders), `last.json` (last storyboard) and `
 | "Use Chrome cookies" fails | Close Chrome fully. Windows encryption may still block it, so use the extension |
 | Page does not open | Check that nothing else is using port 8000 |
 
+## Development
+
+Run the tests with `tests\run_tests.bat` (the frame test needs FFmpeg).
+
 ## Responsible use
 
-You are responsible for following each site's terms and the copyright of the videos you process. Only capture content you have the right to use.
+Follow each site's terms and video copyright. Only capture content you have the right to use.
 
 ## License
 
