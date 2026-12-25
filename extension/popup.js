@@ -29,12 +29,12 @@ async function capture(interval, start, end) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const seek = async (t) => {
     video.pause();
-    if (Math.abs(video.currentTime - t) > 0.001) {
-      await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("Seek timed out. Keep this tab open and retry.")), 8000);
-        video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
-        video.currentTime = t;
-      });
+    if (Math.abs(video.currentTime - t) > 0.001) video.currentTime = t;
+    // Slow networks: wait up to 30 sec for the frame to load.
+    const deadline = Date.now() + 30000;
+    while (video.seeking || video.readyState < 2) {
+      if (Date.now() > deadline) throw new Error("Seek timed out. Keep this tab open and retry.");
+      await sleep(50);
     }
     await sleep(120);
   };
@@ -66,7 +66,14 @@ async function capture(interval, start, end) {
     const folder = `Storyboards/${site}/${id.replace(/[^A-Za-z0-9_-]/g, "_")}${part}`;
     const two = (n) => String(n).padStart(2, "0");
 
-    for (let page = 0; page < pages; page++) {
+    // Pages already saved by an unfinished run with the same settings are skipped.
+    const key = `resume:${folder}:${step}:${from}:${count}:${w}x${h}`;
+    const saved = (await chrome.storage.local.get(key))[key] || 0;
+    // Shown by the popup until the run finishes.
+    const task = { key, title: document.title, url: location.href, interval, start: from, end: from + length, count, pages, saved };
+    await chrome.storage.local.set({ unfinished: task });
+
+    for (let page = saved; page < pages; page++) {
       const first = page * perPage, n = Math.min(perPage, count - first);
       const canvas = document.createElement("canvas");
       canvas.width = Math.min(cols, n) * (w + GAP) + GAP;
@@ -93,10 +100,12 @@ async function capture(interval, start, end) {
       const name = `${folder}/photo${two(page + 1)}of${two(pages)}.jpg`;
       const res = await chrome.runtime.sendMessage({ url: canvas.toDataURL("image/jpeg", 0.92), name });
       if (res?.error) throw new Error(res.error);
+      await chrome.storage.local.set({ [key]: page + 1, unfinished: { ...task, saved: page + 1 } });
     }
+    await chrome.storage.local.remove([key, "unfinished"]);
     done(`Saved ${pages} image(s) in Downloads/${folder}`);
   } catch (e) {
-    done(e.name === "SecurityError" ? "This site blocks frame capture for this video." : e.message);
+    done(e.name === "SecurityError" ? "This site blocks frame capture for this video." : `${e.message} Run again to resume.`);
   } finally {
     video.currentTime = startAt;
     if (!wasPaused) video.play().catch(() => {});
@@ -177,19 +186,54 @@ $("end").oninput = () => {
   showRange();
 };
 
+// Shows the last unfinished run; on the same video, puts its settings back.
+async function showUnfinished(tab) {
+  const { unfinished: task } = await chrome.storage.local.get("unfinished");
+  if (!task) return;
+  const videoId = (u) => new URL(u).searchParams.get("v") || new URL(u).pathname;
+  const same = tab.url && videoId(tab.url) === videoId(task.url);
+  $("pendingText").textContent =
+    `Unfinished: ${task.title}. ${task.count} frames, every ${task.interval} sec, ` +
+    `${clock(task.start)} to ${clock(task.end)}, ${task.saved} of ${task.pages} image(s) saved.` +
+    (same ? " Settings filled in. Press Make storyboard." : "");
+  $("pending").hidden = false;
+  $("open").hidden = same;
+  $("open").onclick = async () => {
+    await chrome.tabs.update(tab.id, { url: task.url });
+    window.close();
+  };
+  $("discard").onclick = async () => {
+    await chrome.storage.local.remove([task.key, "unfinished"]);
+    $("pending").hidden = true;
+  };
+  if (!same) return;
+  $("step").value = task.interval;
+  if (info) {
+    $("start").value = task.start;
+    $("end").value = task.end;
+    showRange();
+  }
+}
+
 // Sliders stay hidden (= full video) if the length cannot be read.
 (async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: videoInfo });
-    if (!result) return;
-    info = result;
-    const max = Math.ceil(result.duration * 10) / 10;
-    $("start").max = $("end").max = max;
-    $("start").value = 0;
-    $("end").value = max;
-    $("range").hidden = false;
-    showRange();
+    try {
+      const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: videoInfo });
+      if (result) {
+        info = result;
+        const max = Math.ceil(result.duration * 10) / 10;
+        $("start").max = $("end").max = max;
+        $("start").value = 0;
+        $("end").value = max;
+        $("range").hidden = false;
+        showRange();
+      }
+    } catch (e) {
+      $("msg").textContent = e.message;
+    }
+    await showUnfinished(tab);
   } catch (e) {
     $("msg").textContent = e.message;
   }

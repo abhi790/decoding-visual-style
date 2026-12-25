@@ -30,6 +30,11 @@
   #msg:not(:empty) { margin-top: 10px; color: #a3261b; }
 </style>
 <h1>Decoding Visual Style</h1>
+<div id="pending" class="card" hidden>
+  <div id="pendingText" style="overflow-wrap:anywhere;margin-bottom:10px"></div>
+  <button id="open">Open video</button>
+  <button id="discard" style="margin-top:10px">Discard</button>
+</div>
 <div class="card">
   <label class="row">Frame every (sec) <input id="step" type="number" value="1" min="0.1" step="0.1"></label>
 </div>
