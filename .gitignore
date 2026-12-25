@@ -1,0 +1,12 @@
+# Personal data and runtime files
+config.json
+last.json
+cache/
+__pycache__/
+cookies.txt
+.last_update
+HANDOFF.md
+
+# Backups and saved storyboards
+*.bak
+*.jpg

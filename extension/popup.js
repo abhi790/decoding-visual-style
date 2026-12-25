@@ -1,0 +1,187 @@
+// Runs inside the page; keeps going after the popup closes.
+async function capture(interval, start, end) {
+  const MAX = 200, BOX = 640, GAP = 4, LABEL = 24;
+  // Claude high-resolution image limits: long edge and 28px-patch tokens.
+  const EDGE = 2576, TOKENS = 4784;
+  if (window.__sbBusy) return;
+
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;top:12px;right:12px;z-index:2147483647;background:#111;color:#fff;padding:10px 14px;border-radius:8px;font:14px system-ui;max-width:320px";
+  document.body.appendChild(box);
+  const done = (text) => { box.textContent = text; setTimeout(() => box.remove(), 6000); };
+
+  const area = (v) => {
+    const r = v.getBoundingClientRect();
+    return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+           Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+  };
+  const video = [...document.querySelectorAll("video")]
+    .filter((v) => v.videoWidth && area(v) > 0)
+    .sort((a, b) => area(b) - area(a))[0];
+  if (!video) return done("No video found. Play the video, then try again.");
+  const adShowing = () => !!video.closest(".ad-showing");
+  if (adShowing()) return done("An ad is playing. Run again after it ends.");
+  const duration = video.duration;
+  if (!isFinite(duration) || duration <= 0) return done("This video has no fixed length.");
+
+  window.__sbBusy = true;
+  const wasPaused = video.paused, startAt = video.currentTime;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const seek = async (t) => {
+    video.pause();
+    if (Math.abs(video.currentTime - t) > 0.001) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Seek timed out. Keep this tab open and retry.")), 8000);
+        video.addEventListener("seeked", () => { clearTimeout(timer); resolve(); }, { once: true });
+        video.currentTime = t;
+      });
+    }
+    await sleep(120);
+  };
+
+  try {
+    const from = Math.max(0, Math.min(start, duration - 0.1));
+    const length = Math.min(end, duration) - from;
+    const step = Math.max(interval, length / MAX);
+    const count = Math.min(MAX, Math.max(1, Math.ceil(length / step - 0.001)));
+    const scale = Math.min(1, BOX / Math.max(video.videoWidth, video.videoHeight));
+    const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+    // Grid that fits the most frames on one page without being downscaled.
+    let cols = 1, rows = 1;
+    for (let c = 1; c <= 12; c++) {
+      for (let r = 1; r <= 12; r++) {
+        const W = c * (w + GAP) + GAP, H = r * (h + LABEL + GAP) + GAP;
+        const fits = W <= EDGE && H <= EDGE && Math.ceil(W / 28) * Math.ceil(H / 28) <= TOKENS;
+        if (fits && c * r > cols * rows) { cols = c; rows = r; }
+      }
+    }
+    const perPage = cols * rows, pages = Math.ceil(count / perPage);
+
+    const h0 = location.hostname;
+    const site = h0.includes("instagram") ? "instagram" : h0.includes("youtu") ? "youtube" : "other";
+    const parts = location.pathname.split("/").filter(Boolean);
+    const id = new URLSearchParams(location.search).get("v") || parts.pop() || "video";
+    // A part of the video gets its own folder, so it never mixes with the full run's pages.
+    const part = from > 0 || end < duration - 0.05 ? `_${Math.round(from)}-${Math.round(from + length)}s` : "";
+    const folder = `Storyboards/${site}/${id.replace(/[^A-Za-z0-9_-]/g, "_")}${part}`;
+    const two = (n) => String(n).padStart(2, "0");
+
+    for (let page = 0; page < pages; page++) {
+      const first = page * perPage, n = Math.min(perPage, count - first);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.min(cols, n) * (w + GAP) + GAP;
+      canvas.height = Math.ceil(n / cols) * (h + LABEL + GAP) + GAP;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.font = "bold 18px system-ui";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < n; i++) {
+        const t = from + (first + i) * step;
+        box.textContent = `Storyboard: ${first + i + 1} / ${count}`;
+        await seek(t);
+        if (!video.isConnected) throw new Error("The video changed. Do not scroll while capturing.");
+        if (adShowing()) throw new Error("An ad started. Run again after it ends.");
+        const x = GAP + (i % cols) * (w + GAP), y = GAP + Math.floor(i / cols) * (h + LABEL + GAP);
+        ctx.fillStyle = "#fff";
+        const s = Math.round(t * 10) / 10; // round first, so 59.97 shows 1:00.0, not 0:60.0
+        ctx.fillText(`${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`, x + 4, y + LABEL / 2);
+        ctx.drawImage(video, x, y + LABEL, w, h);
+      }
+
+      const name = `${folder}/photo${two(page + 1)}of${two(pages)}.jpg`;
+      const res = await chrome.runtime.sendMessage({ url: canvas.toDataURL("image/jpeg", 0.92), name });
+      if (res?.error) throw new Error(res.error);
+    }
+    done(`Saved ${pages} image(s) in Downloads/${folder}`);
+  } catch (e) {
+    done(e.name === "SecurityError" ? "This site blocks frame capture for this video." : e.message);
+  } finally {
+    video.currentTime = startAt;
+    if (!wasPaused) video.play().catch(() => {});
+    window.__sbBusy = false;
+  }
+}
+
+// Runs in YouTube's own context: ask the player for 720p and wait until it arrives.
+// Uses the player's unofficial methods; on other sites it does nothing.
+async function sharpen() {
+  const player = document.querySelector(location.pathname.startsWith("/shorts") ? "#shorts-player" : "#movie_player");
+  const levels = player?.getAvailableQualityLevels?.() || [];
+  const pick = ["hd720", "large", "medium"].find((q) => levels.includes(q));
+  if (!pick) return;
+  player.setPlaybackQualityRange(pick, pick);
+  const want = { hd720: 720, large: 480, medium: 360 }[pick];
+  const video = player.querySelector("video");
+  for (let i = 0; i < 40 && video && Math.min(video.videoWidth, video.videoHeight) < want; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+// Runs inside the page: length of the same video that capture() will pick.
+function videoLength() {
+  const area = (v) => {
+    const r = v.getBoundingClientRect();
+    return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+           Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+  };
+  const video = [...document.querySelectorAll("video")]
+    .filter((v) => v.videoWidth && area(v) > 0)
+    .sort((a, b) => area(b) - area(a))[0];
+  if (!video || video.closest(".ad-showing") || !isFinite(video.duration)) return 0;
+  return video.duration;
+}
+
+const $ = (id) => document.getElementById(id);
+const clock = (t) => {
+  const s = Math.round(t * 10) / 10;
+  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+};
+const showRange = () => {
+  $("startText").textContent = clock(Number($("start").value));
+  $("endText").textContent = clock(Number($("end").value));
+};
+// Keep at least 0.5 sec between the two sliders.
+$("start").oninput = () => {
+  $("start").value = Math.max(0, Math.min(Number($("start").value), Number($("end").value) - 0.5));
+  showRange();
+};
+$("end").oninput = () => {
+  $("end").value = Math.max(Number($("end").value), Number($("start").value) + 0.5);
+  showRange();
+};
+
+// Sliders stay hidden (= full video) if the length cannot be read.
+(async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: videoLength });
+    if (!result) return;
+    const max = Math.ceil(result * 10) / 10;
+    $("start").max = $("end").max = max;
+    $("start").value = 0;
+    $("end").value = max;
+    $("range").hidden = false;
+    showRange();
+  } catch (e) {
+    $("msg").textContent = e.message;
+  }
+})();
+
+document.getElementById("go").onclick = async () => {
+  const interval = Math.max(0.1, Number(document.getElementById("step").value) || 1);
+  const start = $("range").hidden ? 0 : Number($("start").value);
+  const end = $("range").hidden ? 1e9 : Number($("end").value);
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  try {
+    document.getElementById("go").disabled = true;
+    document.getElementById("go").textContent = "Setting quality...";
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: sharpen });
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: capture, args: [interval, start, end] })
+      .catch((e) => (document.getElementById("msg").textContent = e.message));
+    setTimeout(() => window.close(), 500);
+  } catch (e) {
+    document.getElementById("msg").textContent = e.message;
+  }
+};

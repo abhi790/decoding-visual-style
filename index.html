@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Decoding Visual Style</title>
+<style>
+  :root {
+    --bg: #dcd6f7; --clay: #ece8fd; --ink: #2e2857; --accent: #ff8a65;
+    --raised: 6px 7px 14px #9c93c866, inset 3px 3px 6px #ffffffd9, inset -4px -4px 8px #a89fd666;
+    --pressed: inset 3px 4px 8px #9c93c880, inset -3px -3px 6px #ffffffe6;
+  }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+         font: 600 14px "Segoe UI Variable", "Segoe UI", system-ui; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+  h1 { margin: 0 0 16px; font-size: 28px; font-weight: 800; }
+  .card { background: var(--clay); border-radius: 22px; box-shadow: var(--raised); padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+  input:not([type=checkbox]):not([type=range]), select {
+    border: 0; border-radius: 12px; background: var(--clay); box-shadow: var(--pressed);
+    color: var(--ink); font: inherit; padding: 10px 12px; }
+  .wide { box-sizing: border-box; width: 100%; }
+  #step { width: 64px; text-align: center; }
+  #range label { display: block; }
+  #range label + label { margin-top: 12px; }
+  #range span { float: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; display: block; width: 100%; height: 12px; margin: 10px 0 2px;
+                      border-radius: 99px; background: var(--clay); box-shadow: var(--pressed); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%;
+          background: var(--accent); cursor: grab; }
+  button, a.btn { display: inline-block; padding: 11px 18px; border: 0; border-radius: 18px; background: var(--accent);
+          color: #3a1508; font: 800 14px "Segoe UI", system-ui; text-decoration: none; cursor: pointer;
+          box-shadow: 4px 5px 10px #9c93c880, inset 3px 3px 7px #ffffff80, inset -4px -5px 9px #c4533380; }
+  #go { width: 100%; }
+  button:disabled { opacity: .5; cursor: default; }
+  #status { white-space: pre-wrap; overflow-wrap: anywhere; }
+  progress { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 16px; margin-top: 14px; border: 0; }
+  progress[hidden] { display: none; }
+  progress::-webkit-progress-bar { background: var(--clay); border-radius: 99px; box-shadow: var(--pressed); }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; transition: width .4s; }
+  #pages img { max-width: 100%; border-radius: 12px; margin-top: 12px; }
+  /* responsive layout */
+  [hidden] { display: none !important; }
+  main { max-width: 1200px; }
+  .layout { display: grid; gap: 20px; align-items: start; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 860px) { .layout { grid-template-columns: 340px minmax(0, 1fr); } }
+  .layout > section { min-width: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 24px; font-variant-numeric: tabular-nums; }
+  .stats b { display: block; font-size: 20px; }
+  #status:empty { display: none; }
+  #pages { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 16px; scroll-snap-type: x proximity; }
+  #pages:empty::before { content: "Your storyboard previews will appear here."; opacity: .65; }
+  #pages figure { flex: 0 0 220px; margin: 0; padding: 10px; scroll-snap-align: start; }
+  #pages .thumb { display: block; width: 100%; padding: 0; background: #000; border-radius: 12px; box-shadow: none; }
+  #pages img { display: block; width: 100%; height: 160px; margin: 0; object-fit: contain; }
+  #pages figcaption { margin: 8px 0; }
+  #pages .actions { display: flex; gap: 8px; }
+  #pages .actions > * { flex: 1; padding: 8px; text-align: center; }
+  dialog { border: 0; border-radius: 18px; padding: 12px; background: var(--clay); max-width: 95vw; }
+  dialog img { display: block; max-width: 100%; max-height: 82vh; margin-bottom: 10px; }
+  dialog::backdrop { background: #1a1638cc; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Decoding Visual Style</h1>
+  <div class="layout">
+  <section aria-label="Settings">
+
+  <div class="card">
+    <input id="url" class="wide" type="url" aria-label="Video link" placeholder="Paste a YouTube, Shorts or Instagram Reel link">
+  </div>
+
+  <div class="card row">
+    <select id="mode" aria-label="Mode">
+      <option value="interval">Fixed interval</option>
+      <option value="scene">Scene changes</option>
+    </select>
+    <label id="stepBox">Frame every (sec) <input id="step" type="number" value="1" min="0.1" step="0.1"></label>
+    <label><input id="cookies" type="checkbox"> Use Chrome cookies</label>
+    <div class="row" aria-label="Presets">
+      <button type="button" data-step="2">Overview</button>
+      <button type="button" data-step="1">Normal</button>
+      <button type="button" data-step="0.2">VFX detail</button>
+    </div>
+  </div>
+
+  <div id="range" class="card" hidden>
+    <label>Start <span id="startText"></span><input id="start" type="range" min="0" step="0.1"></label>
+    <label>End <span id="endText"></span><input id="end" type="range" min="0" step="0.1"></label>
+  </div>
+
+  <div class="card">
+    <select id="recent" class="wide" aria-label="Recent folders" style="margin-bottom:12px" hidden></select>
+    <input id="folder" class="wide" type="text" aria-label="Save folder">
+  </div>
+
+  <button id="go">Make storyboard</button>
+  <button id="cancel" type="button" class="wide" style="margin-top:12px" hidden>Cancel</button>
+  <button id="clear" type="button">Clear cache</button>
+  <button id="prompt" type="button" class="wide" style="margin-top:12px">Copy AI prompt</button>
+  <button id="open" type="button" class="wide" style="margin-top:12px" hidden>Open folder</button>
+  </section>
+
+  <section aria-label="Results">
+    <div class="card">
+      <div id="stats" class="stats" hidden>
+        <div>Elapsed<b id="elapsed">0s</b></div>
+        <div>Expected total<b id="eta">estimating</b></div>
+        <div>Time left<b id="left">estimating</b></div>
+      </div>
+      <progress id="bar" max="100" aria-label="Storyboard progress" hidden></progress>
+      <p id="status" role="status"></p>
+      <div id="pages"></div>
+    </div>
+  </section>
+  </div>
+  <dialog id="zoom">
+    <img id="zoomImg" alt="Full size storyboard page">
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const say = (text, bad) => {
+  $('status').textContent = text;
+  $('status').style.color = bad ? '#a3261b' : '';
+};
+const clock = t => {
+  const s = Math.round(t * 10) / 10; // round first, so 59.97 shows 1:00.0, not 0:60.0
+  return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+};
+async function post(path, body) {
+  const res = await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Request failed. Check the link and interval.');
+  return data;
+}
+
+function showConfig(c) {
+  $('folder').value = c.folder;
+  $('folder').placeholder = `Save folder (empty = ${c.default})`;
+  const options = [new Option('Choose a recent folder...', ''), ...c.recent.map(f => new Option(f, f))];
+  $('recent').replaceChildren(...options);
+  $('recent').hidden = !c.recent.length;
+}
+const loadConfig = () => fetch('/config').then(r => r.json()).then(showConfig);
+loadConfig();
+const setFolder = async folder => {
+  try {
+    showConfig(await post('/folder', { folder }));
+  } catch (e) {
+    say(e.message, true);
+  }
+};
+$('folder').onchange = () => setFolder($('folder').value);
+$('recent').onchange = () => { if ($('recent').value) setFolder($('recent').value); };
+
+// Range sliders: shown once the video length is known, hidden = full video.
+const showRange = () => {
+  $('startText').textContent = clock(Number($('start').value));
+  $('endText').textContent = clock(Number($('end').value));
+};
+$('start').oninput = () => {
+  $('start').value = Math.max(0, Math.min(Number($('start').value), Number($('end').value) - 0.5));
+  showRange();
+};
+$('end').oninput = () => {
+  $('end').value = Math.max(Number($('end').value), Number($('start').value) + 0.5);
+  showRange();
+};
+let asked = 0;
+$('url').oninput = () => {
+  $('range').hidden = true;
+  clearTimeout($('url').timer);
+  const mine = ++asked;
+  $('url').timer = setTimeout(async () => {
+    const url = $('url').value.trim();
+    if (!/^https?:\/\/.+/.test(url)) return;
+    say('Reading video length...');
+    try {
+      const { duration } = await post('/info', { url, cookies: $('cookies').checked });
+      if (mine !== asked) return;
+      say('');
+      if (!duration) return;
+      const max = Math.ceil(duration * 10) / 10;
+      $('start').max = $('end').max = max;
+      $('start').value = 0;
+      $('end').value = max;
+      $('range').hidden = false;
+      showRange();
+    } catch (e) {
+      if (mine === asked) say(e.message, true);
+    }
+  }, 600);
+};
+$('cookies').onchange = () => $('url').oninput();
+$('mode').onchange = () => { $('stepBox').hidden = $('mode').value === 'scene'; };
+$('url').onkeydown = e => { if (e.key === 'Enter' && !$('go').disabled) $('go').click(); };
+
+$('clear').style.marginTop = '12px';
+$('clear').style.width = '100%';
+$('clear').onclick = async () => {
+  try {
+    await post('/clear-cache', {});
+    say('Cache cleared. Saved photos are not touched.');
+  } catch (e) {
+    say(e.message, true);
+  }
+};
+// Clicking outside the enlarged image closes it (Esc and Close also work).
+$('zoom').onclick = e => { if (e.target === $('zoom')) $('zoom').close(); };
+
+document.querySelectorAll('[data-step]').forEach(b => b.onclick = () => {
+  $('mode').value = 'interval';
+  $('mode').onchange();
+  $('step').value = b.dataset.step;
+});
+$('cancel').onclick = () => post('/cancel', {}).catch(e => say(e.message, true));
+const PROMPT = `The attached images are storyboard pages from one video. Read the pages in order, and each page left to right, top to bottom. The timestamp above each frame is its time in the video.
+
+My goal is to recreate this video's style.
+
+1. Summary: the video's format, visual style, colour palette and pacing, in 3-4 lines.
+2. Shot table: start time, end time, what is on screen, framing, likely camera movement, transition into the next shot.
+3. Effects table: every VFX, motion graphic and text animation, with timestamps, and how to recreate each one.
+4. The 3 techniques that matter most for this look.
+5. Likely tools table: for each effect or technique, the software, tools or AI generators probably used, the visual clue behind the guess, and confidence (low / medium / high). Creators rarely disclose tools, so these are predictions, not facts. Write "cannot tell" where the frames give no clue.
+
+These are stills taken at intervals, so motion, timing and sound between frames are unknown. Mark inferences as "guess" and do not invent audio. If any page is missing or unreadable, say so first.`;
+$('prompt').onclick = () => navigator.clipboard.writeText(PROMPT)
+  .then(() => say('Prompt copied. Paste it along with the images.'))
+  .catch(e => say('Copy failed: ' + e.message, true));
+
+$('open').onclick = () => post('/open-folder', {}).catch(e => say(e.message, true));
+
+// Bring back the last finished storyboard after a refresh, without contacting the site again.
+fetch('/last').then(r => r.json()).then(async last => {
+  if (!last.result || asked || $('go').disabled) return; // the user already started something new
+  const { request, result, duration, saved } = last;
+  $('url').value = request.url;
+  $('mode').value = request.mode;
+  $('mode').onchange();
+  $('step').value = request.step;
+  $('cookies').checked = request.cookies;
+  if (duration) {
+    const max = Math.ceil(duration * 10) / 10;
+    $('start').max = $('end').max = max;
+    $('start').value = request.start;
+    $('end').value = request.end ?? max;
+    $('range').hidden = false;
+    showRange();
+  }
+  const pages = await buildPages(result.frames);
+  if (asked || $('go').disabled) return;
+  showPages(pages);
+  $('open').hidden = !saved;
+  say(`Restored your last storyboard: ${result.frames.length} frames.`);
+}).catch(() => {});
+
+// Same page layout as the extension.
+async function buildPages(frames) {
+  const GAP = 4, LABEL = 24;
+  // Claude high-resolution image limits: long edge and 28px-patch tokens.
+  const EDGE = 2576, TOKENS = 4784;
+  const images = await Promise.all(frames.map(async f => {
+    const img = new Image();
+    img.src = 'data:image/jpeg;base64,' + f.data;
+    await img.decode();
+    return img;
+  }));
+  const w = images[0].naturalWidth, h = images[0].naturalHeight;
+  let cols = 1, rows = 1;
+  for (let c = 1; c <= 12; c++) {
+    for (let r = 1; r <= 12; r++) {
+      const W = c * (w + GAP) + GAP, H = r * (h + LABEL + GAP) + GAP;
+      const fits = W <= EDGE && H <= EDGE && Math.ceil(W / 28) * Math.ceil(H / 28) <= TOKENS;
+      if (fits && c * r > cols * rows) { cols = c; rows = r; }
+    }
+  }
+  const perPage = cols * rows, pages = [];
+  for (let first = 0; first < frames.length; first += perPage) {
+    const n = Math.min(perPage, frames.length - first);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.min(cols, n) * (w + GAP) + GAP;
+    canvas.height = Math.ceil(n / cols) * (h + LABEL + GAP) + GAP;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.font = 'bold 18px system-ui';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+      const x = GAP + (i % cols) * (w + GAP), y = GAP + Math.floor(i / cols) * (h + LABEL + GAP);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(clock(frames[first + i].t), x + 4, y + LABEL / 2);
+      ctx.drawImage(images[first + i], x, y + LABEL, w, h);
+    }
+    pages.push(canvas.toDataURL('image/jpeg', 0.92));
+  }
+  return pages;
+}
+
+// Browsers only accept PNG on the clipboard, so convert the JPG first.
+async function copy(img) {
+  const png = new Promise((resolve, reject) => {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    c.getContext('2d').drawImage(img, 0, 0);
+    c.toBlob(b => b ? resolve(b) : reject(new Error('conversion failed')), 'image/png');
+  });
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    say('Image copied. Paste it into Gemini or Claude.');
+  } catch (e) {
+    say('Copy failed: ' + e.message + '. Use Download instead.', true);
+  }
+}
+
+function showPages(pages) {
+  const two = n => String(n).padStart(2, '0');
+  pages.forEach((url, i) => {
+    const name = `photo${two(i + 1)}of${two(pages.length)}.jpg`;
+    const box = document.createElement('figure'), img = document.createElement('img');
+    const thumb = document.createElement('button'), cap = document.createElement('figcaption');
+    const actions = document.createElement('div');
+    const btn = document.createElement('button'), link = document.createElement('a');
+    box.className = 'card';
+    img.src = url;
+    img.alt = name;
+    thumb.className = 'thumb';
+    thumb.title = 'View full size';
+    thumb.append(img);
+    thumb.onclick = () => { $('zoomImg').src = url; $('zoom').showModal(); };
+    cap.textContent = `Page ${i + 1} of ${pages.length}`;
+    btn.textContent = 'Copy';
+    btn.onclick = () => copy(img);
+    link.className = 'btn';
+    link.textContent = 'Download';
+    link.href = url;
+    link.download = name;
+    actions.className = 'actions';
+    actions.append(btn, link);
+    box.append(thumb, cap, actions);
+    $('pages').append(box);
+  });
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true;
+  $('cancel').hidden = false;
+  say('Reading the link...');
+  const bar = $('bar');
+  bar.value = 0;
+  bar.hidden = false;
+  let polling = true;
+  const began = Date.now();
+  const seconds = () => Math.round((Date.now() - began) / 1000);
+  const span = s => s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  let finish = null; // expected total seconds, known once capturing starts
+  const tick = () => {
+    $('elapsed').textContent = span(seconds());
+    $('eta').textContent = finish === null ? 'estimating' : span(Math.max(finish, seconds()));
+    $('left').textContent = finish === null ? 'estimating' : span(Math.max(0, finish - seconds()));
+  };
+  $('stats').hidden = false;
+  tick();
+  const timer = setInterval(tick, 1000);
+  let captureStart = null;
+  const poll = async () => {
+    const { percent, frame, total, cached } = await fetch('/progress').then(r => r.json()).catch(() => ({}));
+    if (!polling) return;
+    if (percent != null) {
+      bar.value = percent * 0.9; // the last 10% is building and saving pages
+      const count = total ? `${frame} of ${total} frames` : `${frame} scene frames found`;
+      say(`Capturing: ${count} (${percent}%)` + (cached ? `, ${cached} already cached` : ''));
+      // Estimate from the capture speed seen so far, so link reading is not counted in it.
+      captureStart ??= { time: Date.now(), percent };
+      const gained = percent - captureStart.percent;
+      if (gained >= 5) {
+        const perPercent = (Date.now() - captureStart.time) / 1000 / gained;
+        finish = Math.round(seconds() + perPercent * (100 - percent));
+      }
+    } else {
+      say('Reading the link...');
+    }
+    setTimeout(poll, 500);
+  };
+  try {
+    const ranged = !$('range').hidden;
+    const request = post('/storyboard', {
+      url: $('url').value,
+      mode: $('mode').value,
+      step: Math.max(0.1, Number($('step').value) || 1),
+      start: ranged ? Number($('start').value) : 0,
+      end: ranged ? Number($('end').value) : null,
+      cookies: $('cookies').checked
+    });
+    setTimeout(poll, 700); // after the server has cleared the last run's progress
+    const data = await request;
+    polling = false;
+    bar.value = 92;
+    say('Building pages...');
+    const pages = await buildPages(data.frames);
+    $('pages').replaceChildren(); // swap only now, so old previews stay while capturing
+    showPages(pages);
+    bar.value = 96;
+    say('Saving...');
+    const done = `${data.frames.length} frames (${data.cached} from cache, ${data.new} new), ${pages.length} image(s).`;
+    try {
+      const { path } = await post('/save', {
+        folder: $('folder').value, sub: data.sub, pages: pages.map(p => p.split(',')[1])
+      });
+      say(`Done: ${done}\nSaved in ${path}`);
+      $('open').hidden = false;
+      loadConfig();
+    } catch (e) {
+      say(`${done}\nNot saved: ${e.message}`, true);
+    }
+  } catch (e) {
+    say(e.message, true);
+  }
+  polling = false;
+  clearInterval(timer);
+  $('elapsed').textContent = $('eta').textContent = span(seconds());
+  $('left').textContent = '0s';
+  bar.hidden = true;
+  $('cancel').hidden = true;
+  $('go').disabled = false;
+};
+</script>
+</body>
+</html>
