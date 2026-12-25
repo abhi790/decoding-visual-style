@@ -5,5 +5,6 @@
   "description": "Storyboard JPG from the video playing in the current tab.",
   "permissions": ["activeTab", "scripting", "downloads"],
   "action": { "default_popup": "popup.html" },
-  "background": { "service_worker": "background.js" }
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "browser_specific_settings": { "gecko": { "id": "decoding-visual-style@abhi790", "strict_min_version": "128.0" } }
 }
