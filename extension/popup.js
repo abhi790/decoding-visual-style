@@ -1,5 +1,5 @@
 // Runs inside the page; keeps going after the popup closes.
-async function capture(interval, start, end) {
+async function capture(interval, start, end, root) {
   const MAX = 200, BOX = 640, GAP = 4, LABEL = 24;
   // Claude high-resolution image limits: long edge and 28px-patch tokens.
   const EDGE = 2576, TOKENS = 4784;
@@ -25,6 +25,7 @@ async function capture(interval, start, end) {
   if (!isFinite(duration) || duration <= 0) return done("This video has no fixed length.");
 
   window.__sbBusy = true;
+  window.__sbCancel = false;
   const wasPaused = video.paused, startAt = video.currentTime;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const seek = async (t) => {
@@ -63,15 +64,16 @@ async function capture(interval, start, end) {
     const id = new URLSearchParams(location.search).get("v") || parts.pop() || "video";
     // A part of the video gets its own folder, so it never mixes with the full run's pages.
     const part = from > 0 || end < duration - 0.05 ? `_${Math.round(from)}-${Math.round(from + length)}s` : "";
-    const folder = `Storyboards/${site}/${id.replace(/[^A-Za-z0-9_-]/g, "_")}${part}`;
+    const folder = `${root}/${site}/${id.replace(/[^A-Za-z0-9_-]/g, "_")}${part}`;
     const two = (n) => String(n).padStart(2, "0");
 
     // Pages already saved by an unfinished run with the same settings are skipped.
     const key = `resume:${folder}:${step}:${from}:${count}:${w}x${h}`;
     const saved = (await chrome.storage.local.get(key))[key] || 0;
     // Shown by the popup until the run finishes.
-    const task = { key, title: document.title, url: location.href, interval, start: from, end: from + length, count, pages, saved };
+    const task = { key, root, title: document.title, url: location.href, interval, start: from, end: from + length, count, pages, saved };
     await chrome.storage.local.set({ unfinished: task });
+    const began = Date.now();
 
     for (let page = saved; page < pages; page++) {
       const first = page * perPage, n = Math.min(perPage, count - first);
@@ -85,8 +87,11 @@ async function capture(interval, start, end) {
       ctx.textBaseline = "middle";
 
       for (let i = 0; i < n; i++) {
+        if (window.__sbCancel) throw new Error("Cancelled.");
         const t = from + (first + i) * step;
-        box.textContent = `Storyboard: ${first + i + 1} / ${count}`;
+        const made = first + i - saved * perPage; // frames captured in this run
+        const left = made ? Math.round((Date.now() - began) / 1000 / made * (count - first - i)) : null;
+        box.textContent = `Storyboard: ${first + i + 1} / ${count}` + (left === null ? "" : `, about ${left}s left`);
         await seek(t);
         if (!video.isConnected) throw new Error("The video changed. Do not scroll while capturing.");
         if (adShowing()) throw new Error("An ad started. Run again after it ends.");
@@ -208,6 +213,7 @@ async function showUnfinished(tab) {
   };
   if (!same) return;
   $("step").value = task.interval;
+  $("folder").value = task.root || "";
   if (info) {
     $("start").value = task.start;
     $("end").value = task.end;
@@ -234,9 +240,54 @@ async function showUnfinished(tab) {
       $("msg").textContent = e.message;
     }
     await showUnfinished(tab);
+    const [{ result: busy }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => !!window.__sbBusy });
+    if (busy) {
+      $("go").disabled = true;
+      $("pending").hidden = true;
+      $("cancel").hidden = false;
+      $("cancel").onclick = async () => {
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => { window.__sbCancel = true; } });
+        window.close();
+      };
+    }
   } catch (e) {
     $("msg").textContent = e.message;
   }
+})();
+
+// Same prompt as the web app.
+const PROMPT = `The attached images are storyboard pages from one video. Read the pages in order, and each page left to right, top to bottom. The timestamp above each frame is its time in the video.
+
+My goal is to recreate this video's style.
+
+1. Summary: the video's format, visual style, colour palette and pacing, in 3-4 lines.
+2. Shot table: start time, end time, what is on screen, framing, likely camera movement, transition into the next shot.
+3. Effects table: every VFX, motion graphic and text animation, with timestamps, and how to recreate each one.
+4. The 3 techniques that matter most for this look.
+5. Likely tools table: for each effect or technique, the software, tools or AI generators probably used, the visual clue behind the guess, and confidence (low / medium / high). Creators rarely disclose tools, so these are predictions, not facts. Write "cannot tell" where the frames give no clue.
+
+These are stills taken at intervals, so motion, timing and sound between frames are unknown. Mark inferences as "guess" and do not invent audio. If any page is missing or unreadable, say so first.`;
+$("prompt").onclick = () => navigator.clipboard.writeText(PROMPT)
+  .then(() => ($("prompt").textContent = "Prompt copied"))
+  .catch((e) => ($("msg").textContent = "Copy failed: " + e.message));
+
+$("downloads").onclick = () => chrome.downloads.showDefaultFolder();
+document.querySelectorAll("[data-step]").forEach((b) => (b.onclick = () => {
+  $("step").value = b.dataset.step;
+  showCount();
+}));
+
+// Folder names only: the browser can save nowhere outside Downloads.
+const cleanFolder = (name) =>
+  name.split(/[\\/]/).map((p) => p.replace(/[<>:"|?*~]/g, "").trim().replace(/^\.+|\.+$/g, ""))
+    .filter(Boolean).join("/");
+$("recent").onchange = () => { if ($("recent").value) $("folder").value = $("recent").value; };
+(async () => {
+  const { recent = [] } = await chrome.storage.local.get("recent");
+  if (!recent.length) return;
+  $("recent").replaceChildren(new Option("Choose a recent folder...", ""), ...recent.map((f) => new Option(f, f)));
+  $("recent").hidden = false;
+  if (!$("folder").value) $("folder").value = recent[0];
 })();
 
 document.getElementById("go").onclick = async () => {
@@ -247,8 +298,11 @@ document.getElementById("go").onclick = async () => {
   try {
     document.getElementById("go").disabled = true;
     document.getElementById("go").textContent = "Setting quality...";
+    const root = cleanFolder($("folder").value) || "Storyboards";
+    const { recent = [] } = await chrome.storage.local.get("recent");
+    await chrome.storage.local.set({ recent: [root, ...recent.filter((f) => f !== root)].slice(0, 5) });
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: "MAIN", func: sharpen });
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: capture, args: [interval, start, end] })
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, func: capture, args: [interval, start, end, root] })
       .catch((e) => (document.getElementById("msg").textContent = e.message));
     setTimeout(() => window.close(), 500);
   } catch (e) {
