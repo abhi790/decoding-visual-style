@@ -1,12 +1,14 @@
 # Decoding Visual Style
 
+[Latest release](https://github.com/abhi790/decoding-visual-style/releases/latest) · [Changelog](CHANGELOG.md)
+
 Understand the visual style of a video. Paste a YouTube video, Short or Instagram Reel link and get a detailed, timestamped visual storyboard, made with FFmpeg and yt-dlp.
 
 Give the storyboard pages and the built-in AI prompt to Claude, ChatGPT or Gemini. The AI looks at the frames and predicts the software, tools and techniques that may have been used.
 
 **These are predictions, not facts.** Creators usually don't disclose their tools, and still frames can't show sound or full motion.
 
-Currently supported: **Windows and Google Chrome**.
+Currently supported: **Windows, with Google Chrome**. The extension also works in Firefox 128 or newer.
 
 ## Two ways to use it
 
@@ -48,7 +50,9 @@ Pages are saved as `photo01of03.jpg`, ... in `Downloads\Storyboards\<site>\<vide
 3. Click **Load unpacked** and select the `extension` folder
 4. Play a video, click the extension icon, then **Make storyboard**
 
-Keep the tab open while it captures, and don't scroll to another video. Pages are saved in `Downloads/Storyboards`.
+Keep the tab open while it captures, and don't scroll to another video. Pages are saved in `Downloads/Storyboards`, or another folder inside Downloads. An unfinished run can be resumed with the same settings.
+
+**Firefox:** open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `extension/manifest.json`. It is removed when Firefox closes.
 
 ## Instagram videos that need sign-in
 
