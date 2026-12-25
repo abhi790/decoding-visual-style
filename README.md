@@ -12,9 +12,7 @@
 
 </div>
 
-<!-- Add the screenshot, then remove these comment marks:
 ![Web app](docs/images/app.png)
--->
 
 ## Features
 
@@ -42,17 +40,13 @@
 
 Pages are saved as `photo01of03.jpg`, ... in `Downloads\Storyboards\<site>\<video id>`, or in a folder you choose.
 
-<!-- Add the image, then remove these comment marks:
 ![Sample storyboard page](docs/images/storyboard.jpg)
--->
 
 ## Browser extension
 
 No Python needed. It captures the video playing in your current tab, so it also works for videos that need sign-in.
 
-<!-- Add the screenshot, then remove these comment marks:
 <img src="docs/images/extension.png" alt="Extension popup" width="300">
--->
 
 <details>
 <summary><b>Chrome setup</b></summary>
