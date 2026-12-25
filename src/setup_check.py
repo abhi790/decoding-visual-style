@@ -7,8 +7,8 @@ import sys
 import time
 from pathlib import Path
 
-BASE = Path(__file__).parent
-STAMP = BASE / ".last_update"
+ROOT = Path(__file__).parent.parent
+STAMP = ROOT / "data" / ".last_update"
 MODULES = ("fastapi", "uvicorn", "pydantic", "yt_dlp")
 TOOLS = {"ffmpeg": "Gyan.FFmpeg", "deno": "DenoLand.Deno"}
 PIP = [sys.executable, "-m", "pip", "install"]
@@ -53,6 +53,7 @@ def update_ytdlp(dry):
     code = run(PIP + ["-q", "-U", "--timeout", "10", "--retries", "1", "yt-dlp[default]"], dry)
     if code == 0 and not dry:
         try:
+            STAMP.parent.mkdir(exist_ok=True)
             STAMP.touch()
         except OSError:
             pass
@@ -63,7 +64,7 @@ def main(argv):
     modules = missing_modules()
     if modules:
         print("Missing Python libraries:", ", ".join(modules))
-        if not ask("Install them now?", dry) or run(PIP + ["-r", str(BASE / "requirements.txt")], dry):
+        if not ask("Install them now?", dry) or run(PIP + ["-r", str(ROOT / "requirements.txt")], dry):
             print("Cannot start without these libraries.")
             return 1
 

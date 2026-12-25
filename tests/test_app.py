@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import app  # noqa: E402
 import setup_check  # noqa: E402
 from fastapi import HTTPException  # noqa: E402
@@ -23,7 +23,7 @@ class Base(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.tmp = Path(temp.name)
-        for name, value in (("BASE", self.tmp), ("CACHE", self.tmp / "cache")):
+        for name, value in (("DATA", self.tmp), ("CACHE", self.tmp / "cache")):
             patch = mock.patch.object(app, name, value)
             patch.start()
             self.addCleanup(patch.stop)

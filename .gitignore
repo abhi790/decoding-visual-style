@@ -1,4 +1,5 @@
 # Personal data and runtime files
+data/
 config.json
 last.json
 cache/
@@ -10,3 +11,4 @@ HANDOFF.md
 # Backups and saved storyboards
 *.bak
 *.jpg
+!docs/images/*.jpg

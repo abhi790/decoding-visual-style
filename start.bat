@@ -7,11 +7,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-python setup_check.py
+python src\setup_check.py
 if errorlevel 1 (
   pause
   exit /b 1
 )
 start "" /b cmd /c "timeout /t 3 /nobreak >nul & start http://127.0.0.1:8000"
-python app.py
+python src\app.py
 pause

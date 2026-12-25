@@ -64,7 +64,7 @@ Some Instagram videos require sign-in. For these, log in to Instagram in Chrome,
 
 The web app runs on your PC and only accepts requests from its own page. It connects to YouTube or Instagram to read the video.
 
-It stores `config.json` (your save folders), `last.json` (last storyboard) and `cache/` in this folder. **Clear cache** removes `last.json` and `cache/`.
+It stores `config.json` (your save folders), `last.json` (last storyboard) and `cache/` in the `data` folder. **Clear cache** removes `last.json` and `cache/`.
 
 ## Troubleshooting
 

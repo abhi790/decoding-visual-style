@@ -18,7 +18,8 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 app = FastAPI()
-BASE = Path(__file__).parent
+BASE = Path(__file__).parent  # code and index.html
+DATA = BASE.parent / "data"  # settings, last run and cache
 YTDLP = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings"]
 # "res" is the smaller side, so vertical Reels and Shorts also get enough pixels.
 FORMAT = ["-S", "res:480,vcodec:h264", "-f", "bv*/b"]
@@ -84,7 +85,7 @@ def index():
 
 def load_config() -> dict:
     try:
-        data = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+        data = json.loads((DATA / "config.json").read_text(encoding="utf-8"))
         folder = data.get("folder", "")
         recent = data.get("recent") or ([folder] if folder else [])
     except (OSError, ValueError, AttributeError):
@@ -96,7 +97,8 @@ def remember(folder: str):
     recent = load_config()["recent"]
     if folder:
         recent = [folder] + [f for f in recent if f != folder]
-    (BASE / "config.json").write_text(
+    DATA.mkdir(exist_ok=True)
+    (DATA / "config.json").write_text(
         json.dumps({"folder": folder, "recent": recent[:8]}), encoding="utf-8")
 
 
@@ -288,7 +290,7 @@ def piped_frames(req: Req, step, length):
                 dl.kill()
 
 
-CACHE = BASE / "cache"  # frame images only, never video
+CACHE = DATA / "cache"  # frame images only, never video
 KEEP_DAYS, KEEP_LINKS = 7, 10
 
 
@@ -372,7 +374,7 @@ def storyboard(req: Req):
     settings = f"{req.mode}|{step}|{req.cookies}" + ("" if grid else f"|{start}|{end}")
     file = CACHE / f"{digest(url)}_{digest(settings)}.json"
     try:
-        CACHE.mkdir(exist_ok=True)
+        CACHE.mkdir(parents=True, exist_ok=True)
         prune()
         store = json.loads(file.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -430,7 +432,7 @@ def storyboard(req: Req):
     result = {"sub": sub, "method": method, "new": new, "cached": max(0, len(picked) - new),
               "frames": [{"t": t, "data": data} for t, data in picked]}
     try:  # lets a page refresh restore this run without contacting the site
-        (BASE / "last.json").write_text(json.dumps(
+        (DATA / "last.json").write_text(json.dumps(
             {"request": req.model_dump(), "duration": duration, "result": result}), encoding="utf-8")
     except OSError:
         pass
@@ -440,7 +442,7 @@ def storyboard(req: Req):
 @app.get("/last")
 def last_run():
     try:
-        data = json.loads((BASE / "last.json").read_text(encoding="utf-8"))
+        data = json.loads((DATA / "last.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return {**data, "saved": bool(job.get("saved"))}
@@ -449,7 +451,7 @@ def last_run():
 @app.post("/clear-cache")
 def clear_cache():
     info_cache.clear()
-    for f in [*CACHE.glob("*.json"), BASE / "last.json"]:
+    for f in [*CACHE.glob("*.json"), DATA / "last.json"]:
         try:
             f.unlink(missing_ok=True)
         except OSError as e:

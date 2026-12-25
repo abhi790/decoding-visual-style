@@ -11,7 +11,7 @@ echo.
 echo === 1. Fresh PC simulation, nothing gets installed ===
 set "OLDPATH=%PATH%"
 set "PATH=%SystemRoot%\System32;%LOCALAPPDATA%\Microsoft\WindowsApps"
-"%VENV%\Scripts\python.exe" setup_check.py --dry-run
+"%VENV%\Scripts\python.exe" src\setup_check.py --dry-run
 set "PATH=%OLDPATH%"
 
 echo.
