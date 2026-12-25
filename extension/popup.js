@@ -119,8 +119,8 @@ async function sharpen() {
   }
 }
 
-// Runs inside the page: length of the same video that capture() will pick.
-function videoLength() {
+// Runs inside the page: length and size of the same video that capture() will pick.
+function videoInfo() {
   const area = (v) => {
     const r = v.getBoundingClientRect();
     return Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
@@ -129,8 +129,8 @@ function videoLength() {
   const video = [...document.querySelectorAll("video")]
     .filter((v) => v.videoWidth && area(v) > 0)
     .sort((a, b) => area(b) - area(a))[0];
-  if (!video || video.closest(".ad-showing") || !isFinite(video.duration)) return 0;
-  return video.duration;
+  if (!video || video.closest(".ad-showing") || !isFinite(video.duration)) return null;
+  return { duration: video.duration, width: video.videoWidth, height: video.videoHeight };
 }
 
 const $ = (id) => document.getElementById(id);
@@ -141,7 +141,32 @@ const clock = (t) => {
 const showRange = () => {
   $("startText").textContent = clock(Number($("start").value));
   $("endText").textContent = clock(Number($("end").value));
+  showCount();
 };
+
+// Same maths as capture(), shown before anything is captured.
+let info = null;
+function showCount() {
+  if (!info) return;
+  const interval = Math.max(0.1, Number($("step").value) || 1);
+  const from = Math.max(0, Math.min(Number($("start").value), info.duration - 0.1));
+  const length = Math.min(Number($("end").value), info.duration) - from;
+  const step = Math.max(interval, length / 200);
+  const count = Math.min(200, Math.max(1, Math.ceil(length / step - 0.001)));
+  const scale = 640 / Math.max(info.width, info.height);
+  const w = Math.round(info.width * scale), h = Math.round(info.height * scale);
+  let perPage = 1;
+  for (let c = 1; c <= 12; c++) {
+    for (let r = 1; r <= 12; r++) {
+      const W = c * (w + 4) + 4, H = r * (h + 28) + 4;
+      if (W <= 2576 && H <= 2576 && Math.ceil(W / 28) * Math.ceil(H / 28) <= 4784) perPage = Math.max(perPage, c * r);
+    }
+  }
+  const pages = Math.ceil(count / perPage);
+  const limit = step > interval ? ` (limit 200, every ${step.toFixed(1)} sec)` : "";
+  $("count").textContent = `${count} frames, ${pages} image(s)${limit}`;
+}
+$("step").oninput = showCount;
 // Keep at least 0.5 sec between the two sliders.
 $("start").oninput = () => {
   $("start").value = Math.max(0, Math.min(Number($("start").value), Number($("end").value) - 0.5));
@@ -156,9 +181,10 @@ $("end").oninput = () => {
 (async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: videoLength });
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: videoInfo });
     if (!result) return;
-    const max = Math.ceil(result * 10) / 10;
+    info = result;
+    const max = Math.ceil(result.duration * 10) / 10;
     $("start").max = $("end").max = max;
     $("start").value = 0;
     $("end").value = max;
